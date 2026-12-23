@@ -1,6 +1,8 @@
 # Sage Coffee Home Assistant Integration
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
+<!-- ha-marketplace:exclude-start -->
+[![Open Sage Coffee in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=simonjgreen&repository=sageha&category=integration)
+<!-- ha-marketplace:exclude-end -->
 [![Tests](https://github.com/simonjgreen/sageha/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/simonjgreen/sageha/actions/workflows/tests.yml)
 [![Validate](https://github.com/simonjgreen/sageha/actions/workflows/validate.yaml/badge.svg?branch=main)](https://github.com/simonjgreen/sageha/actions/workflows/validate.yaml)
 
@@ -40,22 +42,27 @@ If a future firmware or app update changes this, please open a new issue with yo
 - [#65 – Proposed read-only Oracle Jet support](https://github.com/simonjgreen/sageha/pull/65)
 - [sagecoffee #28 – Detailed API capabilities and testing](https://github.com/simonjgreen/sagecoffee/issues/28)
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS (Recommended)
+### Home Assistant Marketplace (2026.11 and later)
 
-Sage Coffee is included in the default HACS repository, so no custom repository setup is required.
+Sage Coffee is in the default [Marketplace catalog](https://www.home-assistant.io/integrations/marketplace/). Existing HACS installations migrate automatically.
 
-1. Open HACS in Home Assistant
-2. Search for "Sage Coffee"
-3. Click on it and select "Download"
-4. Restart Home Assistant
+1. Sign in as an administrator and open **Settings** → **Marketplace**.
+2. Search for **Sage Coffee**, select **Install** and confirm.
+3. Follow the setup prompts. Restart Home Assistant if prompted.
+
+### HACS (before Home Assistant 2026.11)
+
+Open **HACS**, search for **Sage Coffee**, select **Download** and restart Home Assistant.
 
 ### Manual Installation
 
 1. Download the `custom_components/sagecoffee` folder from this repository
 2. Copy it to your Home Assistant `config/custom_components/` directory
 3. Restart Home Assistant
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -277,7 +284,7 @@ If you can see your machine in the official Sage/Breville mobile app but it's no
 1. Go to **Settings** → **Devices & Services**
 2. Find "Sage Coffee" and click on it
 3. Click the three dots menu and select **Delete**
-4. If installed via HACS, also remove it there: go to **HACS** → find "Sage Coffee" → click the three dots menu → **Remove**
+4. Confirm the uninstall prompt, or open **Settings** → **Marketplace** → **Sage Coffee** → **⋮** → **Uninstall**. On older versions using HACS, select **Sage Coffee** → **⋮** → **Remove** in HACS.
 5. Restart Home Assistant if prompted
 
 ## Contributing
