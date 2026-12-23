@@ -12,10 +12,6 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps"
-    # The HA test fixture still requires recover_adapter from habluetooth 7.
-    ignore:
-      - dependency-name: "habluetooth"
-        update-types: ["version-update:semver-major"]
     groups:
       python-dependencies:
         patterns:
