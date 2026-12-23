@@ -93,6 +93,9 @@ async def test_well_formed_payload_maps_all_keys(hass: HomeAssistant) -> None:
         "wake_schedule": [{"cron": "30 6 * * *", "on": True}],
         "firmware": {"appVersion": "2.0.1"},
         "errors": [],
+        "error_codes": [],
+        "water_fault": False,
+        "water_fault_reported_at": None,
     }
 
 

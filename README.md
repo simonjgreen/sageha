@@ -12,7 +12,7 @@ Home Assistant custom integration for Sage/Breville connected coffee machines.
 - **Real-time State Monitoring**: See if your machine is ready, warming up, or asleep
 - **Temperature Sensors**: Monitor brew and steam boiler temperatures
 - **Configuration Sensors**: View theme, brightness, grind size, and more
-- **Low-water Fault Sensor**: Detect reported low-water and empty-tank warnings
+- **Water fault alerts**: Trigger an automation when the cloud first reports low water or an empty or missing tank
 - **Wake Schedule**: See when your machine is next scheduled to switch on automatically
 - **Firmware Version**: Check the installed firmware version from the device page
 
@@ -95,17 +95,27 @@ For each coffee machine, the integration creates:
 | Display Brightness | Set display brightness percentage |
 | Volume             | Set volume level percentage       |
 
-### Binary Sensors
+### Water fault alerts
 
-| Entity    | Description                                         |
-| --------- | --------------------------------------------------- |
-| Low Water | Problem indicator for low-water or empty-tank faults |
+Use the **Water fault** event entity for refill notifications. It fires a
+`water_fault` event when the cloud changes from a clear report to a water
+fault. The first conclusive report after setup establishes a baseline. Repeated
+faults, missing data and switching between water codes do not trigger another
+event. A valid clear report allows the next fault to trigger one.
 
-Low Water turns on for error code `31102` (low water) or `29120` (empty tank),
-and off when a valid reported error list contains neither code. Missing or
-malformed error data makes the sensor unavailable unless a recognized water
-fault is present. Updates depend on Sage/Breville cloud reports and can be
-delayed. This is not a water-level percentage.
+The **Water fault reported** diagnostic binary sensor shows the cloud's
+latest indication. It turns on for `31102` (low water) or `29120` (empty or
+missing tank). It turns off when a valid error list contains neither code.
+Missing or malformed data makes it unavailable unless a water code is present.
+
+- `error_codes` lists all valid numeric codes in the report, including unknown
+  ones. The event retains the codes from the triggering report.
+- `reported_at` on the diagnostic sensor shows when Home Assistant first saw
+  the current fault since setup, in UTC. It clears with the fault.
+
+**The cloud may keep reporting a fault after a refill.** While that happens,
+the diagnostic stays on and another tank removal may go undetected. The
+integration never resets the indication on a timer or cycles the machine.
 
 ### Sensors
 

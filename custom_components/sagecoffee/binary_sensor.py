@@ -4,38 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.binary_sensor import (
-    BinarySensorDeviceClass,
-    BinarySensorEntity,
-)
+from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SageCoffeeConfigEntry, SageCoffeeCoordinator
 from .entity import SageCoffeeEntity
-
-LOW_WATER_ERROR_CODES = frozenset({31102, 29120})
-
-
-def _low_water_state(state: dict[str, Any] | None) -> bool | None:
-    """Decode low-water and empty-tank faults, preserving missing data."""
-    if not isinstance(state, dict):
-        return None
-    errors = state.get("errors")
-    if not isinstance(errors, list):
-        return None
-
-    malformed = False
-    for error in errors:
-        code = error.get("code") if isinstance(error, dict) else None
-        if isinstance(code, str) and code.isascii() and code.isdecimal():
-            code = int(code)
-        if type(code) is not int:
-            malformed = True
-            continue
-        if code in LOW_WATER_ERROR_CODES:
-            return True
-    return None if malformed else False
 
 
 async def async_setup_entry(
@@ -57,7 +32,7 @@ class SageCoffeeLowWaterSensor(SageCoffeeEntity, BinarySensorEntity):
     """Report the machine's water fault without estimating its water level."""
 
     _attr_translation_key = "low_water"
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:water-alert"
 
     def __init__(
@@ -73,4 +48,14 @@ class SageCoffeeLowWaterSensor(SageCoffeeEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool | None:
-        return _low_water_state(self.coordinator.get_state(self._serial))
+        state = self.coordinator.get_state(self._serial) or {}
+        return state.get("water_fault")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Show when we first observed this fault and the latest error codes."""
+        state = self.coordinator.get_state(self._serial) or {}
+        return {
+            "reported_at": state.get("water_fault_reported_at"),
+            "error_codes": state.get("error_codes", []),
+        }

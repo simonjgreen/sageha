@@ -6,8 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import EntityCategory, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -15,55 +14,55 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.sagecoffee.binary_sensor import (
     SageCoffeeLowWaterSensor,
-    _low_water_state,
     async_setup_entry,
 )
 from custom_components.sagecoffee.const import DOMAIN, PLATFORMS
+from custom_components.sagecoffee.water_fault import decode_errors
 
 from .conftest import MOCK_SERIAL
 
 
 @pytest.mark.parametrize("code", [31102, 29120, "31102", "29120"])
 def test_both_water_fault_codes(code: int | str) -> None:
-    assert _low_water_state({"errors": [{"code": code}]}) is True
+    assert decode_errors([{"code": code}]) == (True, [int(code)])
 
 
 @pytest.mark.parametrize("errors", [[], [{"code": 99999}], [{"code": "99999"}]])
 def test_report_without_water_fault_is_clear(errors: list[dict[str, Any]]) -> None:
-    assert _low_water_state({"errors": errors}) is False
+    assert decode_errors(errors)[0] is False
 
 
 @pytest.mark.parametrize(
-    "state",
+    "errors",
     [
         None,
         {},
-        {"errors": None},
-        {"errors": {}},
-        {"errors": "[]"},
-        {"errors": [None]},
-        {"errors": [31102]},
-        {"errors": [{}]},
-        {"errors": [{"code": None}]},
-        {"errors": [{"code": True}]},
-        {"errors": [{"code": 31102.5}]},
-        {"errors": [{"code": "unknown"}]},
-        {"errors": [{"code": 99999}, {}]},
+        "[]",
+        [None],
+        [31102],
+        [{}],
+        [{"code": None}],
+        [{"code": True}],
+        [{"code": 31102.5}],
+        [{"code": "unknown"}],
+        [{"code": "２９１２０"}],
+        [{"code": "9" * 5000}],
+        [{"code": 99999}, {}],
     ],
 )
-def test_missing_or_malformed_data_is_unknown(state: dict[str, Any] | None) -> None:
-    assert _low_water_state(state) is None
+def test_missing_or_malformed_data_is_unknown(errors: Any) -> None:
+    assert decode_errors(errors)[0] is None
 
 
 @pytest.mark.parametrize(
     "errors", [[None, {"code": 31102}], [{"code": 29120}, None]]
 )
 def test_conclusive_fault_survives_malformed_entries(errors: list[Any]) -> None:
-    assert _low_water_state({"errors": errors}) is True
+    assert decode_errors(errors)[0] is True
 
 
 def test_platform_preserves_existing_platforms() -> None:
-    assert "binary_sensor" in PLATFORMS
+    assert {"binary_sensor", "event"} <= set(PLATFORMS)
     assert {"switch", "sensor", "text", "select", "number", "light"} <= set(PLATFORMS)
 
 
@@ -71,12 +70,13 @@ def test_entity_metadata_and_coordinator_availability(
     mock_appliance: SimpleNamespace,
 ) -> None:
     coordinator = MagicMock(last_update_success=True)
-    coordinator.get_state.return_value = {"errors": []}
+    coordinator.get_state.return_value = {"water_fault": False}
     sensor = SageCoffeeLowWaterSensor(coordinator, mock_appliance)
 
     assert sensor.unique_id == f"{MOCK_SERIAL}_low_water"
     assert sensor.translation_key == "low_water"
-    assert sensor.device_class is BinarySensorDeviceClass.PROBLEM
+    assert sensor.device_class is None
+    assert sensor.entity_category is EntityCategory.DIAGNOSTIC
     assert sensor.available is True
     assert sensor.is_on is False
     coordinator.get_state.assert_called_with(MOCK_SERIAL)
@@ -137,7 +137,9 @@ async def test_entity_registration_and_pushed_state_changes(
     assert (DOMAIN, MOCK_SERIAL) in device.identifiers
     assert entity.config_entry_id == config_entry.entry_id
     assert hass.states.get(entity_id).state == STATE_OFF
-    assert hass.states.get(entity_id).attributes["friendly_name"].endswith("Low Water")
+    assert hass.states.get(entity_id).attributes["friendly_name"].endswith(
+        "Water fault reported"
+    )
 
     coordinator = config_entry.runtime_data
     for errors, expected in (
