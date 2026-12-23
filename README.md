@@ -15,14 +15,14 @@ Home Assistant custom integration for Sage/Breville connected coffee machines.
 - **Temperature Sensors**: Monitor brew and steam boiler temperatures
 - **Configuration Sensors**: View theme, brightness, grind size, and more
 - **Water fault alerts**: Trigger an automation when the cloud first reports low water or an empty or missing tank
-- **Wake Schedule**: See when your machine is next scheduled to switch on automatically
+- **Wake schedules**: [Add, update or disable schedules](#wake-schedule-actions) and see when the machine will wake next
 - **Firmware Version**: Check the installed firmware version from the device page
 
 ## Supported Machines
 
 This integration uses the [sagecoffee](https://github.com/simonjgreen/sagecoffee) library and supports WiFi-connected Sage/Breville machines. At time of publication this is only:
 
-- Sage/breville Oracle Dual Boiler (BES995)
+- Sage/Breville Oracle Dual Boiler (BES995)
 
 ### Oracle Jet (BES985)
 
@@ -87,38 +87,19 @@ Then paste the refresh token from `~/.config/sagecoffee/config.toml` into Home A
 
 ## Entities
 
-For each coffee machine, the integration creates:
+### Controls
 
-### Switch
+| Entity | Type | What it controls |
+| --- | --- | --- |
+| Power | Switch | Wake the machine or put it to sleep |
+| Work Light | Light | Turn the cup warmer light on or off and adjust its brightness |
+| Display Brightness | Number | Set the display brightness from 0 to 100% in steps of 10 |
+| Volume | Number | Set the volume from 0 to 100% in steps of 10 |
+| Color Theme | Select | Choose `dark` or `light` |
+| Appliance Name | Text | Rename the appliance using up to 20 characters |
 
-| Entity | Description                               |
-| ------ | ----------------------------------------- |
-| Power  | Turn the machine on (wake) or off (sleep) |
-
-### Text
-
-| Entity | Description                               |
-| ------ | ----------------------------------------- |
-| Name   | Set appliance name                        |
-
-### Select
-
-| Entity | Description                               |
-| ------ | ----------------------------------------- |
-| Theme  | Set theme (dark/light)                    |
-
-### Light
-
-| Entity     | Description                                      |
-| ---------- | ------------------------------------------------ |
-| Work Light | Cup warmer illumination — on/off with brightness |
-
-### Number
-
-| Entity             | Description                       |
-| ------------------ | --------------------------------- |
-| Display Brightness | Set display brightness percentage |
-| Volume             | Set volume level percentage       |
+Display Brightness, Volume and Color Theme are unavailable while the machine is asleep.
+See [Actions](#actions) for automation examples.
 
 ### Connection diagnostics
 
@@ -167,10 +148,7 @@ integration never resets the indication on a timer or cycles the machine.
 | Brew Target Temperature  | Target brew boiler temperature                 |
 | Steam Temperature        | Current steam boiler temperature               |
 | Steam Target Temperature | Target steam boiler temperature                |
-| Theme                    | Display theme (dark/light)                     |
-| Display Brightness       | Display brightness percentage                  |
 | Grind Size               | Current grinder setting                        |
-| Volume                   | Volume level percentage                        |
 | Auto-off Time            | Idle time before auto-sleep (minutes)          |
 | Next Wake Time           | Next scheduled automatic wake time             |
 | Wake Schedule            | Raw wake schedule summary                      |
@@ -187,63 +165,126 @@ integration never resets the indication on a timer or cycles the machine.
 
 ## Actions
 
-### Add or update a wake schedule
+You can call these actions (services) from scripts and automations or try one
+in [Settings → Tools → Actions](https://my.home-assistant.io/redirect/tools_actions/).
+Select YAML mode to paste an example. Replace the example entity IDs or
+`YOUR_SERIAL_NUMBER` with the values for your machine.
+
+### Entity actions
+
+Use `target.entity_id` to select the control on the machine you want to change.
+Find its entity ID under **Settings → Devices & services → Sage Coffee**.
+
+| Target | Home Assistant action | Data |
+| --- | --- | --- |
+| Power | `switch.turn_on`, `switch.turn_off`, `switch.toggle` | No data required. Turn on to wake, turn off to sleep. |
+| Work Light | `light.turn_on`, `light.turn_off`, `light.toggle` | For `light.turn_on`, optionally set `brightness_pct` from 1 to 100. The machine uses 10% steps. |
+| Display Brightness or Volume | `number.set_value` | `value` from 0 to 100 in steps of 10 |
+| Color Theme | `select.select_option` | `option` set to `dark` or `light` |
+| Color Theme | `select.select_first`, `select.select_last`, `select.select_next`, `select.select_previous` | No data required. Next and previous also accept `cycle` to control wrapping. |
+| Appliance Name | `text.set_value` | `value` containing the new name, up to 20 characters |
+
+This turns the work light on at 60% brightness.
+
+```yaml
+action: light.turn_on
+target:
+  entity_id: light.oracle_dual_boiler_work_light
+data:
+  brightness_pct: 60
+```
+
+To set the volume, use the machine's Volume number entity.
+
+```yaml
+action: number.set_value
+target:
+  entity_id: number.oracle_dual_boiler_volume
+data:
+  value: 30
+```
+
+### Wake schedule actions
+
+Sage Coffee provides two actions. Both use the machine's serial number in
+`data.serial`. You can find it in the device information on the machine's
+Home Assistant device page.
+
+**When the machine is asleep, a schedule change can be queued until it wakes.**
+In testing on an Oracle Dual Boiler, Home Assistant accepted a change while the
+machine was asleep. The machine continued to report its old schedules until it
+woke up. If you need immediate confirmation, make the change while the machine
+is awake. Check **Wake Schedule** for the entries and **Next Wake Time** for
+the next enabled wake time before retrying or making another edit.
+
+The cloud writes the entire list at once. Avoid editing schedules in the app
+and Home Assistant at the same time. If the integration cannot read a complete,
+valid schedule list, the action fails without writing a replacement.
+
+| Field | `sagecoffee.set_wake_schedule` | `sagecoffee.disable_wake_schedule` |
+| --- | --- | --- |
+| `serial` | Required | Required |
+| `hours`, `minutes` | Both required. Use 0–23 and 0–59 in the machine's local time. | Supply both to match a time. Omit both and `days` to disable all schedules. |
+| `days` | Optional list of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`. Defaults to every day. | Supply the full set of days with the time. A time alone matches a daily schedule. |
+| `enabled` | Optional. Defaults to `true`. Use `false` to disable a matching entry or create a disabled one. | Omit this field. |
+
+#### Add or update a wake schedule
+
+This example sets a 07:30 weekday wake time. A matching time and set of
+days updates the existing entry, including one created in the app. A different
+time or set of days adds an entry. To move a wake time, disable the old entry
+first, then set the new one.
+
 ```yaml
 action: sagecoffee.set_wake_schedule
 data:
-  serial: YOUR_SERIAL_NUMBER
+  serial: "YOUR_SERIAL_NUMBER"
   hours: 7
   minutes: 30
-  days:
-    - mon
-    - tue
-    - wed
-    - thu
-    - fri
+  days: [mon, tue, wed, thu, fri]
+  enabled: true
 ```
 
-This action preserves schedules created in the app. A matching time and set of days updates the existing entry. A different time or set of days adds a schedule, so disable the old entry first if you want to move it.
+#### Disable one wake schedule
 
-The `days` field is optional. If omitted, the schedule runs every day. The `enabled` field (default `true`) can be set to `false` to create a disabled schedule.
-
-### Disable wake schedules
-
-Pass the original time and days to disable just that schedule. Omitting the days
-matches a daily schedule. If nothing matches, the machine receives no change.
+This disables only the weekday entry above. Other entries keep their current
+settings. If nothing matches, the action leaves the list unchanged.
 
 ```yaml
 action: sagecoffee.disable_wake_schedule
 data:
-  serial: YOUR_SERIAL_NUMBER
+  serial: "YOUR_SERIAL_NUMBER"
   hours: 7
   minutes: 30
   days: [mon, tue, wed, thu, fri]
 ```
 
-Passing **only the serial** still disables every schedule on that machine.
+#### Disable all wake schedules
+
+Passing **only the serial number** disables every schedule on that machine.
+The entries remain in the list so you can re-enable them individually with
+`sagecoffee.set_wake_schedule`.
 
 ```yaml
 action: sagecoffee.disable_wake_schedule
 data:
-  serial: YOUR_SERIAL_NUMBER
+  serial: "YOUR_SERIAL_NUMBER"
 ```
-
-Both actions require a complete schedule list from the machine. If that list
-is missing or invalid, the action fails without overwriting any schedules.
 
 ## Automations
 
-Here are some example automations you can create:
+These examples use Home Assistant's `configuration.yaml` format. Replace the
+entity IDs and the example mobile notification action with your own.
 
-### Wake up machine before your morning alarm
+### Wake the machine on weekday mornings
 
 ```yaml
 automation:
   - alias: "Morning Coffee Warmup"
-    trigger:
-      - platform: time
+    triggers:
+      - trigger: time
         at: "06:30:00"
-    condition:
+    conditions:
       - condition: time
         weekday:
           - mon
@@ -251,8 +292,8 @@ automation:
           - wed
           - thu
           - fri
-    action:
-      - service: switch.turn_on
+    actions:
+      - action: switch.turn_on
         target:
           entity_id: switch.oracle_dual_boiler_power
 ```
@@ -262,12 +303,12 @@ automation:
 ```yaml
 automation:
   - alias: "Coffee Machine Ready"
-    trigger:
-      - platform: state
+    triggers:
+      - trigger: state
         entity_id: sensor.oracle_dual_boiler_state
         to: "ready"
-    action:
-      - service: notify.mobile_app
+    actions:
+      - action: notify.mobile_app_your_phone
         data:
           message: "Coffee machine is ready!"
 ```
