@@ -1,6 +1,6 @@
 set_wake_schedule:
   name: Set wake schedule
-  description: Set an automatic wake schedule for the appliance.
+  description: Add a wake schedule or update the entry with the same time and days. Other schedules are preserved.
   fields:
     serial:
       name: Appliance serial
@@ -45,7 +45,7 @@ set_wake_schedule:
 
 disable_wake_schedule:
   name: Disable wake schedule
-  description: Disable the automatic wake schedule for the appliance.
+  description: Disable all schedules, or provide hours and minutes to disable only the matching time and days.
   fields:
     serial:
       name: Appliance serial
@@ -54,3 +54,24 @@ disable_wake_schedule:
       required: true
       selector:
         text:
+    hours:
+      name: Hour (0-23)
+      description: Supply both hour and minute to target one schedule.
+      selector:
+        number:
+          min: 0
+          max: 23
+          mode: box
+    minutes:
+      name: Minute (0-59)
+      description: Supply both hour and minute to target one schedule.
+      selector:
+        number:
+          min: 0
+          max: 59
+          mode: box
+    days:
+      name: Days of week
+      description: Match the full set of days (mon through sun). Omit for a daily schedule.
+      selector:
+        object:

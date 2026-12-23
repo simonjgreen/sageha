@@ -3,30 +3,30 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from datetime import datetime
-import logging
 from typing import Any
 
 import httpx
-
-from sagecoffee import Appliance, SageCoffeeClient, StreamAuthenticationError
-from sagecoffee.auth import DEFAULT_CLIENT_ID
-
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, callback
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
     HomeAssistantError,
     ServiceValidationError,
 )
-from homeassistant.helpers import config_validation as cv, httpx_client
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import httpx_client
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.util import dt as dt_util, ssl as ssl_util
-import voluptuous as vol
+from homeassistant.util import dt as dt_util
+from homeassistant.util import ssl as ssl_util
+
+from sagecoffee import Appliance, SageCoffeeClient, StreamAuthenticationError
+from sagecoffee.auth import DEFAULT_CLIENT_ID
 
 from .const import (
     CONF_BRAND,
@@ -52,14 +52,15 @@ ATTR_MINUTES = "minutes"
 ATTR_DAYS = "days"
 ATTR_ENABLED = "enabled"
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+SCHEDULE_DAYS = [vol.In(WEEKDAYS)]
+
 SET_WAKE_SCHEDULE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_SERIAL): cv.string,
         vol.Required(ATTR_HOURS): vol.Range(min=0, max=23),
         vol.Required(ATTR_MINUTES): vol.Range(min=0, max=59),
-        vol.Optional(ATTR_DAYS): [
-            vol.In(["mon", "tue", "wed", "thu", "fri", "sat", "sun"])
-        ],
+        vol.Optional(ATTR_DAYS): SCHEDULE_DAYS,
         vol.Optional(ATTR_ENABLED, default=True): cv.boolean,
     }
 )
@@ -67,6 +68,9 @@ SET_WAKE_SCHEDULE_SCHEMA = vol.Schema(
 DISABLE_WAKE_SCHEDULE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_SERIAL): cv.string,
+        vol.Inclusive(ATTR_HOURS, "time"): vol.Range(min=0, max=23),
+        vol.Inclusive(ATTR_MINUTES, "time"): vol.Range(min=0, max=59),
+        vol.Optional(ATTR_DAYS): SCHEDULE_DAYS,
     }
 )
 
@@ -297,91 +301,48 @@ def _is_auth_error(err: Exception) -> bool:
     return False
 
 
+def _schedule_cron(call: ServiceCall) -> str:
+    """Build the appliance expression with Monday numbered 1 and Sunday 7."""
+    days = call.data.get(ATTR_DAYS)
+    day_field = ",".join(str(WEEKDAYS.index(d) + 1) for d in days) if days else "*"
+    return f"{call.data[ATTR_MINUTES]} {call.data[ATTR_HOURS]} * * {day_field}"
+
+
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up the Sage Coffee integration."""
-    async def set_wake_schedule(call: ServiceCall) -> ServiceResponse:
-        """Set wake schedule for an appliance."""
-        serial = call.data.get(ATTR_SERIAL)
-        hours = call.data.get(ATTR_HOURS)
-        minutes = call.data.get(ATTR_MINUTES)
-        days = call.data.get(ATTR_DAYS)
-        enabled = call.data.get(ATTR_ENABLED, True)
 
-        # Find the config entry with this appliance
-        entry: SageCoffeeConfigEntry | None = None
-        for config_entry in hass.config_entries.async_entries(DOMAIN):
-            if config_entry.state is not ConfigEntryState.LOADED:
+    def client_for(serial: str) -> SageCoffeeClient:
+        """Find the loaded account that owns this appliance."""
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if entry.state is not ConfigEntryState.LOADED:
                 continue
-            coordinator: SageCoffeeCoordinator = config_entry.runtime_data
+            coordinator: SageCoffeeCoordinator = entry.runtime_data
             if any(a.serial_number == serial for a in coordinator.appliances):
-                entry = config_entry
-                break
+                return coordinator.client
+        raise ServiceValidationError(f"Appliance {serial} not found")
 
-        if not entry:
-            raise ServiceValidationError(f"Appliance {serial} not found")
-
-        coordinator = entry.runtime_data
-
+    async def set_wake_schedule(call: ServiceCall) -> None:
+        """Add a schedule or toggle the matching entry."""
+        serial = call.data[ATTR_SERIAL]
+        client = client_for(serial)
         try:
-            # Build cron expression: "minute hour * * days-of-week"
-            # API expects numeric days: 1=Mon, 2=Tue, ..., 7=Sun
-            day_to_num = {
-                "mon": "1", "tue": "2", "wed": "3", "thu": "4",
-                "fri": "5", "sat": "6", "sun": "7",
-            }
-            if days:
-                days_of_week = ",".join(day_to_num[d] for d in days)
-            else:
-                days_of_week = "*"
-            cron = f"{minutes} {hours} * * {days_of_week}"
-
-            await coordinator.client.set_wake_schedule(
-                cron=cron,
-                enabled=enabled,
-                serial=serial,
+            await client.set_wake_schedule(
+                cron=_schedule_cron(call), enabled=call.data[ATTR_ENABLED], serial=serial
             )
         except Exception as err:
             raise HomeAssistantError(f"Failed to set wake schedule: {err}") from err
 
-        return None
-
-    async def disable_wake_schedule(call: ServiceCall) -> ServiceResponse:
-        """Disable wake schedule for an appliance."""
-        serial = call.data.get(ATTR_SERIAL)
-
-        # Find the config entry with this appliance
-        entry: SageCoffeeConfigEntry | None = None
-        for config_entry in hass.config_entries.async_entries(DOMAIN):
-            if config_entry.state is not ConfigEntryState.LOADED:
-                continue
-            coordinator: SageCoffeeCoordinator = config_entry.runtime_data
-            if any(a.serial_number == serial for a in coordinator.appliances):
-                entry = config_entry
-                break
-
-        if not entry:
-            raise ServiceValidationError(f"Appliance {serial} not found")
-
-        coordinator = entry.runtime_data
-
+    async def disable_wake_schedule(call: ServiceCall) -> None:
+        """Disable a specific schedule, or all schedules for legacy serial-only calls."""
+        serial = call.data[ATTR_SERIAL]
+        client = client_for(serial)
+        if ATTR_DAYS in call.data and ATTR_HOURS not in call.data:
+            raise ServiceValidationError("Provide hours and minutes when specifying days")
+        cron = _schedule_cron(call) if ATTR_HOURS in call.data else None
         try:
-            # The device silently ignores an empty wake_schedule list, so the
-            # schedule can't be cleared outright. Instead, preserve the known
-            # entries and flip each one's "on" flag to False.
-            state = coordinator.get_state(serial) or {}
-            current_schedule = state.get("wake_schedule") or []
-            if current_schedule:
-                disabled_schedule = [
-                    {**s, "on": False} for s in current_schedule
-                ]
-                await coordinator.client.set_coffee_params(
-                    {"cfg": {"wake_schedule": disabled_schedule}},
-                    serial=serial,
-                )
+            await client.disable_wake_schedule(serial=serial, cron=cron)
         except Exception as err:
             raise HomeAssistantError(f"Failed to disable wake schedule: {err}") from err
-
-        return None
 
     # Register services
     hass.services.async_register(

@@ -187,7 +187,7 @@ integration never resets the indication on a timer or cycles the machine.
 
 ## Actions
 
-### Enable wake schedule
+### Add or update a wake schedule
 ```yaml
 action: sagecoffee.set_wake_schedule
 data:
@@ -202,15 +202,34 @@ data:
     - fri
 ```
 
+This action preserves schedules created in the app. A matching time and set of days updates the existing entry. A different time or set of days adds a schedule, so disable the old entry first if you want to move it.
+
 The `days` field is optional. If omitted, the schedule runs every day. The `enabled` field (default `true`) can be set to `false` to create a disabled schedule.
 
-### Disable wake schedule
+### Disable wake schedules
+
+Pass the original time and days to disable just that schedule. Omitting the days
+matches a daily schedule. If nothing matches, the machine receives no change.
+
+```yaml
+action: sagecoffee.disable_wake_schedule
+data:
+  serial: YOUR_SERIAL_NUMBER
+  hours: 7
+  minutes: 30
+  days: [mon, tue, wed, thu, fri]
+```
+
+Passing **only the serial** still disables every schedule on that machine.
 
 ```yaml
 action: sagecoffee.disable_wake_schedule
 data:
   serial: YOUR_SERIAL_NUMBER
 ```
+
+Both actions require a complete schedule list from the machine. If that list
+is missing or invalid, the action fails without overwriting any schedules.
 
 ## Automations
 
