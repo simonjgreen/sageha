@@ -22,6 +22,24 @@ This integration uses the [sagecoffee](https://github.com/simonjgreen/sagecoffee
 
 - Sage/breville Oracle Dual Boiler (BES995)
 
+### Oracle Jet (BES985)
+
+The Oracle Jet is currently **unsupported**.
+
+Recent firmware updates have enabled pairing with the Sage/Breville app. Community testing has confirmed that the cloud API exposes limited information, including grind size, connectivity and firmware versions. However, remote power control remains unavailable, and the machine does not reliably report brewing activity or readiness.
+
+For now, I'm holding off on adding support until Sage/Breville expose functionality that would make the integration useful to Oracle Jet owners.
+
+If a future firmware or app update changes this, please open a new issue with your findings. I'd be happy to revisit support.
+
+**Background reading**
+
+- [#23 – Initial Oracle Jet support discussion](https://github.com/simonjgreen/sageha/issues/23)
+- [#43 – Breville Oracle Jet discovery](https://github.com/simonjgreen/sageha/issues/43)
+- [#63 – Community testing and firmware findings](https://github.com/simonjgreen/sageha/issues/63)
+- [#65 – Proposed read-only Oracle Jet support](https://github.com/simonjgreen/sageha/pull/65)
+- [sagecoffee #28 – Detailed API capabilities and testing](https://github.com/simonjgreen/sagecoffee/issues/28)
+
 ## Installation
 
 ### HACS (Recommended)
