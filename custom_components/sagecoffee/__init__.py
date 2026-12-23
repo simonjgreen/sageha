@@ -22,7 +22,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import config_validation as cv, httpx_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.util import ssl as ssl_util
+from homeassistant.util import dt as dt_util, ssl as ssl_util
 import voluptuous as vol
 
 from .const import (
@@ -33,6 +33,7 @@ from .const import (
     MACHINE_TYPE_SAGE,
     PLATFORMS,
 )
+from .water_fault import decode_errors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,6 +112,14 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(pairing, dict):
             pairing = {}
         raw_schedule = cfg_default.get("wake_schedule")
+        water_fault, error_codes = decode_errors(reported.get("errors"))
+        # Only a conclusive clear ends the current fault, even across bad reports.
+        reported_at = self._states.get(serial, {}).get("water_fault_reported_at")
+        if water_fault is False:
+            reported_at = None
+        elif water_fault and reported_at is None:
+            reported_at = dt_util.utcnow().isoformat()
+
         self._states[serial] = {
             "reported_state": state.reported_state,
             "desired_state": state.desired_state,
@@ -139,6 +148,9 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ] if isinstance(raw_schedule, list) else [],
             "firmware": reported.get("firmware", {}),
             "errors": reported.get("errors"),
+            "error_codes": error_codes,
+            "water_fault": water_fault,
+            "water_fault_reported_at": reported_at,
         }
 
     async def async_start_websocket(self) -> None:

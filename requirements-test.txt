@@ -1,3 +1,5 @@
-pytest-homeassistant-custom-component
+# Match the HA test fixture's Bluetooth mock (recover_adapter was removed in v10).
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==7.1.2
 pytest-cov
 sagecoffee==0.2.2

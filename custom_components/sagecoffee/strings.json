@@ -81,6 +81,26 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "low_water": {
+        "name": "Water fault reported",
+        "state_attributes": {
+          "reported_at": { "name": "First observed" },
+          "error_codes": { "name": "Error codes" }
+        }
+      }
+    },
+    "event": {
+      "water_fault": {
+        "name": "Water fault",
+        "state_attributes": {
+          "event_type": {
+            "state": { "water_fault": "Water fault reported" }
+          },
+          "error_codes": { "name": "Error codes" }
+        }
+      }
+    },
     "light": {
       "work_light": {
         "name": "Work Light"
