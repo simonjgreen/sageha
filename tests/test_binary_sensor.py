@@ -85,7 +85,7 @@ def test_entity_metadata_and_coordinator_availability(
     assert sensor.available is False
 
 
-async def test_setup_adds_one_sensor_per_appliance(hass: HomeAssistant) -> None:
+async def test_setup_adds_both_sensors_per_appliance(hass: HomeAssistant) -> None:
     appliances = [
         SimpleNamespace(serial_number=serial, name="Kitchen", model="BES995")
         for serial in ("TEST-ONE", "TEST-TWO")
@@ -100,7 +100,9 @@ async def test_setup_adds_one_sensor_per_appliance(hass: HomeAssistant) -> None:
     sensors = add_entities.call_args.args[0]
     assert [sensor.unique_id for sensor in sensors] == [
         "TEST-ONE_low_water",
+        "TEST-ONE_cloud_connected",
         "TEST-TWO_low_water",
+        "TEST-TWO_cloud_connected",
     ]
     assert all(sensor.coordinator is coordinator for sensor in sensors)
 

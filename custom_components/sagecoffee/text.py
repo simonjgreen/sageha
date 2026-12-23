@@ -54,12 +54,6 @@ class SageCoffeeApplianceNameText(SageCoffeeEntity, TextEntity):
             return None
         return self._appliance.name or ""
 
-    @property
-    def available(self) -> bool:
-        """Return if the entity is available."""
-        # Appliance name can be set regardless of machine state
-        return True
-
     async def async_set_value(self, value: str) -> None:
         """Set the appliance name."""
         try:

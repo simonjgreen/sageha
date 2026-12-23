@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SageCoffeeConfigEntry, SageCoffeeCoordinator
-from .const import STATE_READY, STATE_WARMING
+from .const import STATE_ASLEEP, STATE_READY, STATE_WARMING
 from .entity import SageCoffeeEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,8 +53,12 @@ class SageCoffeePowerSwitch(SageCoffeeEntity, SwitchEntity):
         state = self.coordinator.get_state(self._serial)
         if state is None:
             return None
-        reported_state = state.get("reported_state", "").lower()
-        return reported_state in (STATE_READY, STATE_WARMING)
+        reported_state = (state.get("reported_state") or "").lower()
+        if reported_state == STATE_ASLEEP:
+            return False
+        if reported_state in (STATE_READY, STATE_WARMING):
+            return True
+        return None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

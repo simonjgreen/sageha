@@ -64,6 +64,9 @@
   },
   "entity": {
     "sensor": {
+      "last_report": {
+        "name": "Last report"
+      },
       "machine_state": {
         "name": "State"
       },
@@ -123,6 +126,9 @@
       }
     },
     "binary_sensor": {
+      "cloud_connected": {
+        "name": "Cloud connected"
+      },
       "low_water": {
         "name": "Water fault reported",
         "state_attributes": {
