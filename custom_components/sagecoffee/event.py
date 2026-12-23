@@ -28,6 +28,8 @@ async def async_setup_entry(
 class SageCoffeeWaterFaultEvent(SageCoffeeEntity, EventEntity):
     """Fire only when a known clear report is followed by a water fault."""
 
+    # Keep the last event stable so reconnection cannot replay a notification.
+    _requires_live_report = False
     _attr_translation_key = "water_fault"
     _attr_event_types = ["water_fault"]
     _attr_icon = "mdi:water-alert"

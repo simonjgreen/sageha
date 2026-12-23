@@ -16,6 +16,15 @@ class SageCoffeeEntity(CoordinatorEntity[SageCoffeeCoordinator]):
     """Base entity class for Sage Coffee devices."""
 
     _attr_has_entity_name = True
+    _requires_live_report = True
+
+    @property
+    def available(self) -> bool:
+        """Apply the outage grace period to live state, not historical data."""
+        return super().available and (
+            not self._requires_live_report
+            or bool(self.coordinator.appliance_available(self._serial))
+        )
 
     def __init__(
         self,

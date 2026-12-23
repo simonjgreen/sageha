@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from datetime import datetime
 import logging
 from typing import Any
 
 import httpx
 
-from sagecoffee import SageCoffeeClient
+from sagecoffee import Appliance, SageCoffeeClient, StreamAuthenticationError
 from sagecoffee.auth import DEFAULT_CLIENT_ID
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -21,6 +23,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv, httpx_client
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util, ssl as ssl_util
 import voluptuous as vol
@@ -36,6 +39,8 @@ from .const import (
 from .water_fault import decode_errors
 
 _LOGGER = logging.getLogger(__name__)
+
+DISCONNECT_GRACE_SECONDS = 60
 
 SERVICE_SET_WAKE_SCHEDULE = "set_wake_schedule"
 SERVICE_DISABLE_WAKE_SCHEDULE = "disable_wake_schedule"
@@ -77,7 +82,7 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self,
         hass: HomeAssistant,
         client: SageCoffeeClient,
-        appliances: list[dict[str, Any]],
+        appliances: list[Appliance],
         config_entry: ConfigEntry,
     ) -> None:
         """Initialize the coordinator."""
@@ -92,6 +97,45 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.appliances = appliances
         self._ws_task: asyncio.Task | None = None
         self._states: dict[str, Any] = {}
+        self.cloud_connected: bool | None = None
+        self.last_report: dict[str, datetime] = {}
+        self._stale: set[str] = set()
+        self._cancel_grace: Callable[[], None] | None = None
+        self._stopping = False
+
+    @callback
+    def connection_changed(self, connected: bool) -> None:
+        """Show stream changes immediately, but debounce loss of device data."""
+        if self._stopping or self.cloud_connected == connected:
+            return
+        self.cloud_connected = connected
+        if connected:
+            # An expired outage still needs a new report from each machine.
+            self._cancel_disconnect_timer()
+        else:
+            self._cancel_grace = async_call_later(
+                self.hass, DISCONNECT_GRACE_SECONDS, self._disconnect_expired
+            )
+        self.async_update_listeners()
+
+    @callback
+    def _cancel_disconnect_timer(self) -> None:
+        if self._cancel_grace:
+            self._cancel_grace()
+            self._cancel_grace = None
+
+    @callback
+    def _disconnect_expired(self, now: datetime) -> None:
+        """Invalidate live readings after a continuous stream outage."""
+        self._cancel_grace = None
+        if self.cloud_connected or self._stopping:
+            return
+        self._stale.update(a.serial_number for a in self.appliances)
+        self.async_update_listeners()
+
+    def appliance_available(self, serial: str) -> bool:
+        """Keep each machine unavailable until its own report arrives."""
+        return serial not in self._stale
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Return the current cached state data."""
@@ -101,7 +145,8 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Update internal state from a DeviceState object."""
         serial = state.serial_number
         reported = state.raw_data.get("reported", {})
-        cfg_default = reported.get("cfg", {}).get("default", {})
+        cfg = reported.get("cfg")
+        cfg_default = cfg.get("default", {}) if isinstance(cfg, dict) else {}
         if not isinstance(cfg_default, dict):
             cfg_default = {}
         if not cfg_default:
@@ -121,7 +166,9 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             reported_at = dt_util.utcnow().isoformat()
 
         self._states[serial] = {
-            "reported_state": state.reported_state,
+            "reported_state": (
+                state.reported_state if isinstance(state.reported_state, str) else None
+            ),
             "desired_state": state.desired_state,
             "state_report_version": state.version,
             "reported_version": reported.get("version"),
@@ -155,6 +202,7 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_start_websocket(self) -> None:
         """Start the WebSocket listener task."""
+        self._stopping = False
         # Fetch initial state for all appliances (get_last_state is sync, run in executor)
         for appliance in self.appliances:
             serial = appliance.serial_number
@@ -190,7 +238,14 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     state.serial_number,
                     state.reported_state,
                 )
-                self._update_state_from_device(state)
+                try:
+                    self._update_state_from_device(state)
+                except (AttributeError, TypeError, ValueError):
+                    _LOGGER.warning("Ignoring malformed appliance report")
+                    continue
+                # Cached initial state and local command echoes are not reports.
+                self.last_report[state.serial_number] = dt_util.utcnow()
+                self._stale.discard(state.serial_number)
                 self.async_set_updated_data(self._states)
         except asyncio.CancelledError:
             _LOGGER.debug("WebSocket listener cancelled")
@@ -203,16 +258,23 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.config_entry.async_start_reauth(self.hass)
             else:
                 _LOGGER.exception("WebSocket error: %s", err)
+        finally:
+            # Transient reconnects are handled inside sagecoffee.tail_state().
+            self.connection_changed(False)
 
     async def async_stop_websocket(self) -> None:
         """Stop the WebSocket listener task."""
+        self._stopping = True
+        self._cancel_disconnect_timer()
         if self._ws_task and not self._ws_task.done():
             self._ws_task.cancel()
             try:
                 await self._ws_task
             except asyncio.CancelledError:
                 pass
-            self._ws_task = None
+        self._ws_task = None
+        self.last_report.clear()
+        self._stale.clear()
         # Clear stored states and appliances to prevent memory leaks
         self._states.clear()
         self.appliances.clear()
@@ -224,12 +286,12 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
 def _is_auth_error(err: Exception) -> bool:
     """Return True if the exception indicates an authentication failure."""
-    if isinstance(err, httpx.HTTPStatusError) and err.response.status_code in (
-        400,
-        401,
-        403,
-    ):
+    if isinstance(err, StreamAuthenticationError):
         return True
+    if isinstance(err, httpx.HTTPStatusError):
+        return err.response.status_code in (401, 403) or (
+            err.response.status_code == 400 and err.request.url.path == "/oauth/token"
+        )
     if isinstance(err, ValueError) and "token" in str(err).lower():
         return True
     return False
@@ -380,12 +442,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: SageCoffeeConfigEntry) -
 
     brand = entry.data.get(CONF_BRAND) or MACHINE_TYPE_SAGE
 
+    @callback
+    def connection_changed(connected: bool) -> None:
+        # The stream starts only after the coordinator has been constructed.
+        coordinator.connection_changed(connected)
+
     client = SageCoffeeClient(
         client_id=DEFAULT_CLIENT_ID,
         refresh_token=refresh_token,
         app=brand,
         httpx_client=http_client,
         ssl_context=ssl_context,
+        on_connection_change=connection_changed,
     )
     await client.__aenter__()
 
@@ -404,6 +472,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SageCoffeeConfigEntry) -
             "Failed to connect to Sage Coffee API: %s: %s", type(err).__name__, err
         )
         await client.__aexit__(None, None, None)
+        if _is_auth_error(err):
+            raise ConfigEntryAuthFailed("Sage Coffee credentials rejected") from err
         raise ConfigEntryNotReady from err
 
     # An empty list is a successful response, not a connection failure, so it is

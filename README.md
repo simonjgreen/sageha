@@ -95,6 +95,22 @@ For each coffee machine, the integration creates:
 | Display Brightness | Set display brightness percentage |
 | Volume             | Set volume level percentage       |
 
+### Connection diagnostics
+
+**Cloud connected** shows whether Home Assistant is connected to the account's
+Sage/Breville stream. It changes as soon as a disconnect is detected. Machines
+on the same account share this connection, so it cannot tell you whether an
+individual machine has Wi-Fi.
+
+**Last report** shows when Home Assistant received the latest state report
+for that machine. It starts as unknown after setup and stays unchanged while
+the machine is quiet. A sleeping machine can go a long time between reports.
+
+Home Assistant keeps the last readings during brief interruptions. After
+60 seconds continuously disconnected, live readings and controls become
+unavailable. Each machine recovers when its next report arrives. Both
+diagnostics and the last water fault event remain visible during the outage.
+
 ### Water fault alerts
 
 Use the **Water fault** event entity for refill notifications. It fires a

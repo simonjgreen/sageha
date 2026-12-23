@@ -369,9 +369,10 @@ async def async_setup_entry(
     """Set up Sage Coffee sensors."""
     coordinator = entry.runtime_data
 
-    entities: list[SageCoffeeSensor] = []
+    entities: list[SensorEntity] = []
 
     for appliance in coordinator.appliances:
+        entities.append(SageCoffeeLastReport(coordinator, appliance))
         for description in SENSOR_DESCRIPTIONS:
             entities.append(SageCoffeeSensor(coordinator, appliance, description))
 
@@ -401,3 +402,20 @@ class SageCoffeeSensor(SageCoffeeEntity, SensorEntity):
         if state is None:
             return None
         return self.entity_description.value_fn(state)
+
+
+class SageCoffeeLastReport(SageCoffeeEntity, SensorEntity):
+    """Local receipt time of this appliance's last accepted state report."""
+
+    _attr_translation_key = "last_report"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _requires_live_report = False
+
+    def __init__(self, coordinator: SageCoffeeCoordinator, appliance: Any) -> None:
+        super().__init__(coordinator, appliance)
+        self._attr_unique_id = f"{self._serial}_last_report"
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self.coordinator.last_report.get(self._serial)

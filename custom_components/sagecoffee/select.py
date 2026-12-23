@@ -66,10 +66,10 @@ class SageCoffeeThemeSelect(SageCoffeeEntity, SelectEntity):
     def available(self) -> bool:
         """Return if the entity is available."""
         state = self.coordinator.get_state(self._serial)
-        if state is None:
+        if not super().available or state is None:
             return False
-        reported_state = state.get("reported_state", "").lower()
-        return reported_state != STATE_ASLEEP
+        reported_state = state.get("reported_state")
+        return bool(reported_state) and reported_state.lower() != STATE_ASLEEP
 
     async def async_select_option(self, option: str) -> None:
         """Set the color theme."""

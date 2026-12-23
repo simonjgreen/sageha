@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -18,12 +18,13 @@ async def async_setup_entry(
     entry: SageCoffeeConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up one low-water sensor for each appliance."""
+    """Set up fault and connectivity sensors for each appliance."""
     coordinator = entry.runtime_data
     async_add_entities(
         [
-            SageCoffeeLowWaterSensor(coordinator, appliance)
+            sensor_type(coordinator, appliance)
             for appliance in coordinator.appliances
+            for sensor_type in (SageCoffeeLowWaterSensor, SageCoffeeCloudConnected)
         ]
     )
 
@@ -59,3 +60,20 @@ class SageCoffeeLowWaterSensor(SageCoffeeEntity, BinarySensorEntity):
             "reported_at": state.get("water_fault_reported_at"),
             "error_codes": state.get("error_codes", []),
         }
+
+
+class SageCoffeeCloudConnected(SageCoffeeEntity, BinarySensorEntity):
+    """Show the shared account stream's current connection state."""
+
+    _attr_translation_key = "cloud_connected"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _requires_live_report = False
+
+    def __init__(self, coordinator: SageCoffeeCoordinator, appliance: Any) -> None:
+        super().__init__(coordinator, appliance)
+        self._attr_unique_id = f"{self._serial}_cloud_connected"
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.cloud_connected

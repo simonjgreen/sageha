@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SageCoffeeConfigEntry, SageCoffeeCoordinator
-from .const import STATE_READY, STATE_WARMING
+from .const import STATE_ASLEEP, STATE_READY, STATE_WARMING
 from .entity import SageCoffeeEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,8 +53,12 @@ class SageCoffeePowerSwitch(SageCoffeeEntity, SwitchEntity):
         state = self.coordinator.get_state(self._serial)
         if state is None:
             return None
-        reported_state = state.get("reported_state", "").lower()
-        return reported_state in (STATE_READY, STATE_WARMING)
+        reported_state = (state.get("reported_state") or "").lower()
+        if reported_state == STATE_ASLEEP:
+            return False
+        if reported_state in (STATE_READY, STATE_WARMING):
+            return True
+        return None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -71,7 +75,7 @@ class SageCoffeePowerSwitch(SageCoffeeEntity, SwitchEntity):
         """Turn on the coffee machine (wake)."""
         _LOGGER.debug("Waking up coffee machine %s", self._serial)
         try:
-            await self.coordinator.client.wake()
+            await self.coordinator.client.wake(self._serial)
         except Exception as err:
             _LOGGER.error("Failed to wake coffee machine: %s", err)
             raise
@@ -80,7 +84,7 @@ class SageCoffeePowerSwitch(SageCoffeeEntity, SwitchEntity):
         """Turn off the coffee machine (sleep)."""
         _LOGGER.debug("Putting coffee machine %s to sleep", self._serial)
         try:
-            await self.coordinator.client.sleep()
+            await self.coordinator.client.sleep(self._serial)
         except Exception as err:
             _LOGGER.error("Failed to put coffee machine to sleep: %s", err)
             raise
