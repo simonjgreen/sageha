@@ -3,10 +3,14 @@
 from unittest.mock import MagicMock
 
 import pytest
-
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -216,51 +220,76 @@ async def test_set_wake_schedule_unknown_serial(
     mock_client.set_wake_schedule.assert_not_awaited()
 
 
-async def test_disable_wake_schedule_preserves_entries(
-    hass: HomeAssistant, mock_client: MagicMock, config_entry: MockConfigEntry
+@pytest.mark.parametrize(
+    ("fields", "cron"),
+    [
+        ({}, None),
+        ({"hours": 0, "minutes": 0}, "0 0 * * *"),
+        ({"hours": 7, "minutes": 30, "days": ["sat", "sun"]}, "30 7 * * 6,7"),
+    ],
+)
+async def test_disable_wake_schedule_targets(
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    config_entry: MockConfigEntry,
+    fields: dict,
+    cron: str | None,
 ) -> None:
-    """Disabling flips each entry's "on" flag instead of sending an empty list (#47)."""
+    """Serial alone disables all. A time targets just one schedule."""
     assert await setup_entry(hass, config_entry)
-
-    coordinator = config_entry.runtime_data
-    coordinator._states[MOCK_SERIAL] = {
-        "wake_schedule": [
-            {"cron": "30 6 * * 1-5", "on": True, "d": 1},
-            {"cron": "0 8 * * 6,7", "on": True, "d": 2},
-        ]
-    }
-
     await hass.services.async_call(
         DOMAIN,
         "disable_wake_schedule",
-        {"serial": MOCK_SERIAL},
+        {"serial": MOCK_SERIAL, **fields},
         blocking=True,
     )
-
-    mock_client.set_coffee_params.assert_awaited_once_with(
-        {
-            "cfg": {
-                "wake_schedule": [
-                    {"cron": "30 6 * * 1-5", "on": False, "d": 1},
-                    {"cron": "0 8 * * 6,7", "on": False, "d": 2},
-                ]
-            }
-        },
-        serial=MOCK_SERIAL,
+    mock_client.disable_wake_schedule.assert_awaited_once_with(
+        serial=MOCK_SERIAL, cron=cron
     )
+    mock_client.set_coffee_params.assert_not_awaited()
 
 
-async def test_disable_wake_schedule_with_no_schedule_sends_nothing(
-    hass: HomeAssistant, mock_client: MagicMock, config_entry: MockConfigEntry
+@pytest.mark.parametrize(
+    "fields",
+    [{"hours": 6}, {"minutes": 0}, {"days": ["mon"]}, {"hours": 24, "minutes": 0}],
+)
+async def test_invalid_target_never_disables_all(
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    config_entry: MockConfigEntry,
+    fields: dict,
 ) -> None:
-    """With no known schedule there is nothing to disable, so no API call is made."""
+    """A partial selector must never be interpreted as a serial-only request."""
     assert await setup_entry(hass, config_entry)
+    with pytest.raises((ServiceValidationError, vol.Invalid)):
+        await hass.services.async_call(
+            DOMAIN,
+            "disable_wake_schedule",
+            {"serial": MOCK_SERIAL, **fields},
+            blocking=True,
+        )
+    mock_client.disable_wake_schedule.assert_not_awaited()
 
-    await hass.services.async_call(
-        DOMAIN,
-        "disable_wake_schedule",
-        {"serial": MOCK_SERIAL},
-        blocking=True,
-    )
 
+@pytest.mark.parametrize("action", ["set_wake_schedule", "disable_wake_schedule"])
+@pytest.mark.parametrize(
+    "error", [TimeoutError("No report"), ValueError("Invalid schedule")]
+)
+async def test_schedule_read_failure(
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    config_entry: MockConfigEntry,
+    action: str,
+    error: Exception,
+) -> None:
+    """Surface read failures and never fall back to writing the cached schedule."""
+    assert await setup_entry(hass, config_entry)
+    getattr(mock_client, action).side_effect = error
+    with pytest.raises(HomeAssistantError, match=str(error)):
+        await hass.services.async_call(
+            DOMAIN,
+            action,
+            {"serial": MOCK_SERIAL, "hours": 7, "minutes": 30},
+            blocking=True,
+        )
     mock_client.set_coffee_params.assert_not_awaited()
