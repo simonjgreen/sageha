@@ -1,7 +1,10 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
 addopts = [
+    "-p", "no:respx",
     "--cov=custom_components.sagecoffee",
     "--cov-report=term-missing",
 ]

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.sagecoffee.const import (
     CONF_BRAND,
@@ -21,11 +21,6 @@ MOCK_AUTH0_SUB = "auth0|1234567890"
 MOCK_REFRESH_TOKEN = "mock-refresh-token"
 MOCK_ROTATED_TOKEN = "mock-rotated-refresh-token"
 MOCK_SERIAL = "SN12345678"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Enable loading custom integrations in all tests."""
 
 
 @pytest.fixture
