@@ -18,7 +18,7 @@ Home Assistant custom integration for Sage/Breville connected coffee machines.
 - **Wake schedules**: [Add, update or disable schedules](#wake-schedule-actions) and see when the machine will wake next
 - **Firmware Version**: Check the installed firmware version from the device page
 
-## Testing 1.6.0rc1
+## Testing 1.6.0rc2
 
 This preview targets the Oracle Dual Boiler. Back up Home Assistant first and record your machine settings and schedules separately. Upgrade the existing Sage Coffee entry in place. Keep only one integration using the `sagecoffee` domain. Installing a fork over this integration can replace its files.
 
@@ -322,7 +322,9 @@ data:
   days: [mon, tue, wed, thu, fri]
 ```
 
-The action requires one unambiguous match and at least one other schedule. Disable the final entry if you need to stop it waking the machine. There is no remove-all action. Avoid concurrent edits. If confirmation times out, check the app and Wake Schedule before doing anything else. A change may already have reached the machine.
+The action requires one unambiguous match and at least one other schedule. Disable the final entry if you need to stop it waking the machine. There is no remove-all action. Avoid concurrent edits.
+
+Allow up to 90 seconds for confirmation after the request. If the first connection has no conclusive report after 15 seconds, the integration checks a fresh connection without repeating the removal. If confirmation times out, check the app and Wake Schedule before doing anything else. A change may already have reached the machine.
 
 ## Automations
 

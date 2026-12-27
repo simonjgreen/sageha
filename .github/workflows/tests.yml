@@ -26,13 +26,13 @@ jobs:
 
       - name: Build the pinned library for tests while its release is a draft
         run: |
-          if grep -qxF 'sagecoffee==0.5.0rc1' requirements-test.txt &&
-             ! python -m pip download --no-deps --only-binary=:all: -d "$RUNNER_TEMP" sagecoffee==0.5.0rc1; then
+          if grep -qxF 'sagecoffee==0.5.0rc2' requirements-test.txt &&
+             ! python -m pip download --no-deps --only-binary=:all: -d "$RUNNER_TEMP" sagecoffee==0.5.0rc2; then
             source_dir="$RUNNER_TEMP/sagecoffee"
             git init "$source_dir"
-            git -C "$source_dir" fetch --depth=1 https://github.com/simonjgreen/sagecoffee.git 87269b203b04863a53ce0a69ad8c130536c9cafb
+            git -C "$source_dir" fetch --depth=1 https://github.com/simonjgreen/sagecoffee.git 3c73ce31edad7e8c53e976557fe18adad991a6c9
             git -C "$source_dir" checkout --detach FETCH_HEAD
-            git -C "$source_dir" tag v0.5.0rc1
+            git -C "$source_dir" tag v0.5.0rc2
             python -m pip install --no-deps "$source_dir"
           fi
 
