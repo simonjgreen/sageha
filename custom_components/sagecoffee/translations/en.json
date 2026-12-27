@@ -183,6 +183,16 @@
     "select": {
       "color_theme": {
         "name": "Color Theme"
+      },
+      "auto_off_after": {
+        "name": "Auto-off after (minutes)"
+      },
+      "screen_temperature_unit": {
+        "name": "Machine display unit",
+        "state": {
+          "celsius": "Celsius",
+          "fahrenheit": "Fahrenheit"
+        }
       }
     },
     "text": {
@@ -197,6 +207,9 @@
     },
     "report_unavailable": {
       "message": "Could not verify the machine’s current status. No command was sent."
+    },
+    "setting_failed": {
+      "message": "Could not change the setting. Check that the machine is awake and connected, and check its current setting before trying again."
     }
   },
   "options": {
