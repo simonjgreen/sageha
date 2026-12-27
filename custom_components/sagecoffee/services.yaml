@@ -75,3 +75,41 @@ disable_wake_schedule:
       description: Match the full set of days (mon through sun). Omit for a daily schedule.
       selector:
         object:
+
+remove_wake_schedule:
+  name: Remove one wake schedule
+  description: Remove exactly one schedule while the machine is awake. The last entry must be disabled or removed in the app.
+  fields:
+    serial:
+      name: Appliance serial
+      description: The serial number of the target appliance
+      example: YOUR_SERIAL_NUMBER
+      required: true
+      selector:
+        text:
+    hours:
+      name: Hour (0-23)
+      description: 24-hour clock hour when the appliance should wake
+      example: 7
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 23
+          mode: box
+    minutes:
+      name: Minute (0-59)
+      description: Minute when the appliance should wake
+      example: 30
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 59
+          mode: box
+    days:
+      name: Days of week
+      description: "Days to run as a list (mon, tue, wed, thu, fri, sat, sun). Omit to match a daily schedule only."
+      required: false
+      selector:
+        object:

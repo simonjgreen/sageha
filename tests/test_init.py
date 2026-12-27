@@ -293,3 +293,43 @@ async def test_schedule_read_failure(
             blocking=True,
         )
     mock_client.set_coffee_params.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"hours": 6},
+        {"minutes": 10},
+        {"hours": 6, "minutes": 0, "days": []},
+        {"hours": True, "minutes": 0},
+        {"hours": 6.3, "minutes": 0},
+    ],
+)
+async def test_remove_requires_complete_target(hass, mock_client, config_entry, fields):
+    assert await setup_entry(hass, config_entry)
+    with pytest.raises((vol.Invalid, ServiceValidationError)):
+        await hass.services.async_call(
+            DOMAIN,
+            "remove_wake_schedule",
+            {"serial": MOCK_SERIAL, **fields},
+            blocking=True,
+        )
+    mock_client.remove_wake_schedule.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "fields,cron", [({}, "0 6 * * *"), ({"days": ["sat", "sun"]}, "0 6 * * 6,7")]
+)
+async def test_remove_only_matches_requested_days(
+    hass, mock_client, config_entry, fields, cron
+):
+    assert await setup_entry(hass, config_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "remove_wake_schedule",
+        {"serial": MOCK_SERIAL, "hours": 6, "minutes": 0, **fields},
+        blocking=True,
+    )
+    mock_client.remove_wake_schedule.assert_awaited_once_with(cron, serial=MOCK_SERIAL)
+    mock_client.disable_wake_schedule.assert_not_called()

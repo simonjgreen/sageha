@@ -46,6 +46,7 @@ _LOGGER = logging.getLogger(__name__)
 
 DISCONNECT_GRACE_SECONDS = 60
 
+SERVICE_REMOVE_WAKE_SCHEDULE = "remove_wake_schedule"
 SERVICE_SET_WAKE_SCHEDULE = "set_wake_schedule"
 SERVICE_DISABLE_WAKE_SCHEDULE = "disable_wake_schedule"
 
@@ -75,6 +76,24 @@ DISABLE_WAKE_SCHEDULE_SCHEMA = vol.Schema(
         vol.Inclusive(ATTR_HOURS, "time"): vol.Range(min=0, max=23),
         vol.Inclusive(ATTR_MINUTES, "time"): vol.Range(min=0, max=59),
         vol.Optional(ATTR_DAYS): SCHEDULE_DAYS,
+    }
+)
+
+
+def _whole_number(value: Any) -> int:
+    if type(value) not in (int, float) or not float(value).is_integer():
+        raise vol.Invalid("Provide a whole number")
+    return int(value)
+
+
+REMOVE_WAKE_SCHEDULE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_SERIAL): cv.string,
+        vol.Required(ATTR_HOURS): vol.All(_whole_number, vol.Range(min=0, max=23)),
+        vol.Required(ATTR_MINUTES): vol.All(_whole_number, vol.Range(min=0, max=59)),
+        vol.Optional(ATTR_DAYS): vol.All(
+            SCHEDULE_DAYS, vol.Length(min=1), vol.Unique()
+        ),
     }
 )
 
@@ -379,6 +398,36 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             await client.disable_wake_schedule(serial=serial, cron=cron)
         except Exception as err:
             raise HomeAssistantError(f"Failed to disable wake schedule: {err}") from err
+
+    async def remove_wake_schedule(call: ServiceCall) -> None:
+        """Require an exact target and one loaded owner for destructive edits."""
+        serial = call.data[ATTR_SERIAL]
+        owners = [
+            entry.runtime_data.client
+            for entry in hass.config_entries.async_entries(DOMAIN)
+            if entry.state is ConfigEntryState.LOADED
+            for appliance in entry.runtime_data.appliances
+            if appliance.serial_number == serial
+        ]
+        if len(owners) != 1:
+            raise ServiceValidationError(
+                "Select one machine on a single loaded account"
+            )
+        try:
+            await owners[0].remove_wake_schedule(_schedule_cron(call), serial=serial)
+        except (ValueError, TimeoutError) as err:
+            raise HomeAssistantError(str(err)) from err
+        except Exception as err:
+            raise HomeAssistantError(
+                "Could not confirm removal. Check the schedule in the app."
+            ) from err
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REMOVE_WAKE_SCHEDULE,
+        remove_wake_schedule,
+        schema=REMOVE_WAKE_SCHEDULE_SCHEMA,
+    )
 
     # Register services
     hass.services.async_register(
