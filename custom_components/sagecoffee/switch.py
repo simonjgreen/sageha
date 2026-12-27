@@ -8,8 +8,9 @@ from typing import Any
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from sagecoffee.capabilities import RemoteWakeDisabledError, ReportUnavailableError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from sagecoffee.capabilities import RemoteWakeDisabledError, ReportUnavailableError
 
 from . import SageCoffeeConfigEntry, SageCoffeeCoordinator
 from .const import DOMAIN, STATE_ASLEEP, STATE_READY, STATE_WARMING

@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
 
       - name: Build release archive from the tested commit
-        run: git archive --format=zip --output=sagecoffee.zip HEAD:custom_components/sagecoffee
+        run: git archive --mtime="$(git show -s --format=%cI HEAD)" --format=zip --output=sagecoffee.zip HEAD:custom_components/sagecoffee
 
       - name: Prepare draft and verify archive
         env:

@@ -1,6 +1,7 @@
 """Progress is distinct from actual readiness."""
 
 import pytest
+
 from custom_components.sagecoffee.warmup import WarmUp
 
 

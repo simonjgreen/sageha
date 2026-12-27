@@ -18,6 +18,14 @@ Home Assistant custom integration for Sage/Breville connected coffee machines.
 - **Wake schedules**: [Add, update or disable schedules](#wake-schedule-actions) and see when the machine will wake next
 - **Firmware Version**: Check the installed firmware version from the device page
 
+## Testing 1.6.0rc1
+
+This preview targets the Oracle Dual Boiler. Back up Home Assistant first and record your machine settings and schedules separately. Upgrade the existing Sage Coffee entry in place. Keep only one integration using the `sagecoffee` domain. Installing a fork over this integration can replace its files.
+
+For Marketplace previews, open the Sage Coffee repository device under **Settings → Devices & services → Marketplace**, enable its **Pre-release** entity and switch it on. Check the version offered before updating. To go back, restore your backup and turn off previews. Home Assistant backups cannot undo changes saved to the appliance.
+
+Existing entities and schedule actions keep their IDs. The four new entities are disabled by default. **Check automations that use Power** as a refused wake can now stop later steps. See [wake failures](#wake-failures).
+
 ## Supported Machines
 
 This integration uses the [sagecoffee](https://github.com/simonjgreen/sagecoffee) library and supports WiFi-connected Sage/Breville machines. At time of publication this is only:
@@ -101,7 +109,37 @@ Then paste the refresh token from `~/.config/sagecoffee/config.toml` into Home A
 Display Brightness, Volume and Color Theme are unavailable while the machine is asleep.
 See [Actions](#actions) for automation examples.
 
+### Wake failures
+
+If the appliance explicitly reports that remote power-on is disabled, Power explains why it cannot turn on. An unavailable or invalid status can also prevent a wake. Check the machine and its Remote Wake sensor before trying again. A valid report without that flag still permits wake. Sleep remains available independently of this check.
+
+A failed action normally stops the rest of a Home Assistant sequence. Keep steps that require a hot machine behind a check for the reported ready state. Put unrelated actions in a separate automation, or use `continue_on_error: true` on the wake step only when it is safe for the sequence to continue. Avoid automatic retries.
+
+### Optional entities
+
+Open the machine's device page and expand the disabled entities. Select each entity you want, open its settings and enable it.
+
+| Entity | What to expect |
+| --- | --- |
+| Warm-up progress | Brew boiler progress from the first temperature sample to its target. Only a ready report shows 100%. Progress can be unknown when samples are missing. |
+| Last warm-up | Duration in seconds of the last complete sleep → warming → ready cycle observed by Home Assistant. Interrupted cycles do not replace it. |
+| Auto-off after (minutes) | Choose 5, 10, 15 or 20 minutes. |
+| Machine display unit | Choose Celsius or Fahrenheit on the machine. Home Assistant's temperature preferences stay the same. |
+
+Both selects need an awake machine and a supported reported value. Wait for confirmation before making another change. The original Auto-off Time and Temperature Unit sensors remain available. This preview has no time-to-ready estimate.
+
+### Warm-up on your phone
+
+In **Settings → Devices & services → Sage Coffee**, open the account's options, enable **Show Live Activities or Live Updates** and select the Companion app devices. This is off by default. The selection applies to all Oracle Dual Boilers on that account, even with the new sensors disabled.
+
+Home Assistant sends progress through the selected mobile app notification actions. Each machine has its own activity. It can show coffee status on a locked phone. Ready stays visible for two minutes by default. Choose 0–15 minutes, with zero for immediate dismissal. Sleep, disabling the feature or a prolonged disconnect also requests dismissal. Delivery depends on the phone and connection. Existing notification automations run separately.
+
+Use Home Assistant Core 2026.7 or later and a compatible [Companion app](https://companion.home-assistant.io/docs/notifications/live-activities/) on iOS 17.2+ or Android 16+. Away from home, the app needs a working remote connection. Phone delivery still needs field testing.
+
 ### Connection diagnostics
+
+Use **Download diagnostics** from the integration entry menu to check connection status, model, firmware, power state, remote wake and numeric faults with known labels. The integration omits credentials, serial numbers, names, schedules and raw machine reports. Review the entire download before sharing any part of it.
+
 
 **Cloud connected** shows whether Home Assistant is connected to the account's
 Sage/Breville stream. It changes as soon as a disconnect is detected. Machines
@@ -206,7 +244,7 @@ data:
 
 ### Wake schedule actions
 
-Sage Coffee provides two actions. Both use the machine's serial number in
+All three schedule actions use the machine's serial number in
 `data.serial`. You can find it in the device information on the machine's
 Home Assistant device page.
 
@@ -270,6 +308,21 @@ action: sagecoffee.disable_wake_schedule
 data:
   serial: "YOUR_SERIAL_NUMBER"
 ```
+
+#### Remove one wake schedule
+
+Use `sagecoffee.remove_wake_schedule` while the machine is awake. Provide the exact time and complete set of days. Omit days only for an every-day entry. For example, to remove the weekday entry above, use
+
+```yaml
+action: sagecoffee.remove_wake_schedule
+data:
+  serial: "YOUR_SERIAL_NUMBER"
+  hours: 7
+  minutes: 30
+  days: [mon, tue, wed, thu, fri]
+```
+
+The action requires one unambiguous match and at least one other schedule. Disable the final entry if you need to stop it waking the machine. There is no remove-all action. Avoid concurrent edits. If confirmation times out, check the app and Wake Schedule before doing anything else. A change may already have reached the machine.
 
 ## Automations
 
@@ -350,6 +403,8 @@ If you can see your machine in the official Sage/Breville mobile app but it's no
 ## Contributing
 
 Contributions are welcome! Please open an issue or pull request on the [GitHub repository](https://github.com/simonjgreen/sageha).
+
+Thanks to [b0dea, claesmathias and the other contributors](CREDITS.md) for their research and implementations.
 
 ## License
 

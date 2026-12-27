@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+
 from sagecoffee.errors import fault_label
 
 from . import SageCoffeeConfigEntry

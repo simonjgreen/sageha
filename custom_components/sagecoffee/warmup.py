@@ -1,7 +1,7 @@
 """Measure complete warm-ups from reported state, independent of entity enablement."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 
 @dataclass

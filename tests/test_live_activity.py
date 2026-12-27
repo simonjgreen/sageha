@@ -6,7 +6,7 @@ from homeassistant.core import callback
 from sagecoffee import DeviceState
 
 from .conftest import MOCK_SERIAL
-from .test_connection import stream, OTHER
+from .test_connection import OTHER, stream as stream  # noqa: F811
 
 
 def sample(phase="warming", temp=20, serial=MOCK_SERIAL):
@@ -73,12 +73,14 @@ async def test_selected_devices(hass, config_entry, stream, mock_client):
 
 async def test_stale_activity_cleared_after_grace(hass, config_entry, stream):
     from custom_components.sagecoffee.live_activity import Activities
+
     notify = AsyncMock()
     hass.services.async_register("notify", "mobile_app_a", notify)
     coordinator = config_entry.runtime_data
-    coordinator.activities = Activities(hass, config_entry.entry_id,
-        {"live_activity":True,"phones":["mobile_app_a"]})
+    coordinator.activities = Activities(
+        hass, config_entry.entry_id, {"live_activity": True, "phones": ["mobile_app_a"]}
+    )
     await stream.send(sample())
     stream.change(False)
     await stream.advance(61)
-    assert notify.call_args.args[0].data["message"]=="clear_notification"
+    assert notify.call_args.args[0].data["message"] == "clear_notification"

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+import zoneinfo
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-import logging
 from typing import Any
-import zoneinfo
 
 from homeassistant.components.sensor import (
     RestoreSensor,

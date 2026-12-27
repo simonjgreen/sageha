@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from time import monotonic
 from collections.abc import Callable
 from datetime import datetime
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -38,9 +38,9 @@ from .const import (
     MACHINE_TYPE_SAGE,
     PLATFORMS,
 )
-from .water_fault import decode_errors
-from .warmup import WarmUp
 from .live_activity import Activities
+from .warmup import WarmUp
+from .water_fault import decode_errors
 
 _LOGGER = logging.getLogger(__name__)
 

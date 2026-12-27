@@ -1,13 +1,19 @@
 """Publishing must stay manual even on retried builds."""
 
 import pytest
+
 from scripts.draft import prepare
 
 SHA = "a" * 40
 TAG = "v1.6.0rc1"
-DRAFT = dict(
-    id=1, draft=True, tag_name=TAG, target_commitish=SHA, prerelease=True, assets=[]
-)
+DRAFT = {
+    "id": 1,
+    "draft": True,
+    "tag_name": TAG,
+    "target_commitish": SHA,
+    "prerelease": True,
+    "assets": [],
+}
 
 
 @pytest.mark.parametrize(

@@ -24,6 +24,18 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-test.txt
 
+      - name: Build the pinned library for tests while its release is a draft
+        run: |
+          if grep -qxF 'sagecoffee==0.5.0rc1' requirements-test.txt &&
+             ! python -m pip download --no-deps --only-binary=:all: -d "$RUNNER_TEMP" sagecoffee==0.5.0rc1; then
+            source_dir="$RUNNER_TEMP/sagecoffee"
+            git init "$source_dir"
+            git -C "$source_dir" fetch --depth=1 https://github.com/simonjgreen/sagecoffee.git 87269b203b04863a53ce0a69ad8c130536c9cafb
+            git -C "$source_dir" checkout --detach FETCH_HEAD
+            git -C "$source_dir" tag v0.5.0rc1
+            python -m pip install --no-deps "$source_dir"
+          fi
+
       - name: Install test dependencies
         run: pip install -r requirements-test.txt
 

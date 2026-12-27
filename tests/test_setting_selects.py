@@ -1,6 +1,7 @@
 """Settings never replace existing sensors or fabricate success."""
 
 from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
 

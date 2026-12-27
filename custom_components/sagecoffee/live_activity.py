@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable, Mapping
 from hashlib import sha256
-import logging
 from time import monotonic
 from typing import Any
 
@@ -101,7 +101,7 @@ class Activities:
                     await self.hass.services.async_call(
                         "notify", target, payload, blocking=True
                     )
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - isolate third-party notification failures
                 _LOGGER.warning(
                     "Warm-up notification unavailable (%s)", type(err).__name__
                 )

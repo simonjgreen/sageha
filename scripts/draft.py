@@ -3,9 +3,9 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 
 def prepare(tag, sha, existing_sha, releases, digest):
