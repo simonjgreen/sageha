@@ -1,0 +1,234 @@
+{
+  "appliance_name": [
+    "text",
+    null,
+    null,
+    null,
+    null,
+    "appliance_name"
+  ],
+  "auto_off": [
+    "sensor",
+    null,
+    null,
+    "duration",
+    "min",
+    "auto_off"
+  ],
+  "brew_target": [
+    "sensor",
+    null,
+    null,
+    "temperature",
+    "\u00b0C",
+    "brew_target"
+  ],
+  "brew_temp": [
+    "sensor",
+    null,
+    null,
+    "temperature",
+    "\u00b0C",
+    "brew_temperature"
+  ],
+  "brightness": [
+    "number",
+    null,
+    null,
+    null,
+    null,
+    "display_brightness"
+  ],
+  "cloud_connected": [
+    "binary_sensor",
+    null,
+    "diagnostic",
+    "connectivity",
+    null,
+    "cloud_connected"
+  ],
+  "color_theme": [
+    "select",
+    null,
+    null,
+    null,
+    null,
+    "color_theme"
+  ],
+  "errors_count": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "errors_count"
+  ],
+  "firmware_mcu0": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "firmware_mcu0"
+  ],
+  "firmware_ota_service": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "firmware_ota_service"
+  ],
+  "firmware_sompro_image": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "firmware_sompro_image"
+  ],
+  "firmware_version": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "firmware_version"
+  ],
+  "grind_size": [
+    "sensor",
+    null,
+    null,
+    null,
+    null,
+    "grind_size"
+  ],
+  "last_paired": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    "timestamp",
+    null,
+    "last_paired"
+  ],
+  "last_report": [
+    "sensor",
+    null,
+    "diagnostic",
+    "timestamp",
+    null,
+    "last_report"
+  ],
+  "low_water": [
+    "binary_sensor",
+    null,
+    "diagnostic",
+    null,
+    null,
+    "low_water"
+  ],
+  "power": [
+    "switch",
+    null,
+    null,
+    "switch",
+    null,
+    "power"
+  ],
+  "remote_wake": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "remote_wake"
+  ],
+  "state": [
+    "sensor",
+    null,
+    null,
+    null,
+    null,
+    "machine_state"
+  ],
+  "state_report_version": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "state_report_version"
+  ],
+  "steam_target": [
+    "sensor",
+    null,
+    null,
+    "temperature",
+    "\u00b0C",
+    "steam_target"
+  ],
+  "steam_temp": [
+    "sensor",
+    null,
+    null,
+    "temperature",
+    "\u00b0C",
+    "steam_temperature"
+  ],
+  "temperature_unit": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "temperature_unit"
+  ],
+  "timezone": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "timezone"
+  ],
+  "volume": [
+    "number",
+    null,
+    null,
+    null,
+    null,
+    "volume_level"
+  ],
+  "wake_schedule": [
+    "sensor",
+    "integration",
+    "diagnostic",
+    null,
+    null,
+    "wake_schedule"
+  ],
+  "wake_schedule_next": [
+    "sensor",
+    null,
+    null,
+    "timestamp",
+    null,
+    "wake_schedule_next"
+  ],
+  "water_fault": [
+    "event",
+    null,
+    null,
+    null,
+    null,
+    "water_fault"
+  ],
+  "work_light": [
+    "light",
+    null,
+    null,
+    null,
+    null,
+    "work_light"
+  ]
+}
