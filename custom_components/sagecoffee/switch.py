@@ -7,10 +7,12 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from sagecoffee.capabilities import RemoteWakeDisabledError, ReportUnavailableError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SageCoffeeConfigEntry, SageCoffeeCoordinator
-from .const import STATE_ASLEEP, STATE_READY, STATE_WARMING
+from .const import DOMAIN, STATE_ASLEEP, STATE_READY, STATE_WARMING
 from .entity import SageCoffeeEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -76,6 +78,15 @@ class SageCoffeePowerSwitch(SageCoffeeEntity, SwitchEntity):
         _LOGGER.debug("Waking up coffee machine %s", self._serial)
         try:
             await self.coordinator.client.wake(self._serial)
+        except (RemoteWakeDisabledError, ReportUnavailableError) as err:
+            key = (
+                "wake_disabled"
+                if isinstance(err, RemoteWakeDisabledError)
+                else "report_unavailable"
+            )
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key=key
+            ) from err
         except Exception as err:
             _LOGGER.error("Failed to wake coffee machine: %s", err)
             raise
@@ -88,4 +99,3 @@ class SageCoffeePowerSwitch(SageCoffeeEntity, SwitchEntity):
         except Exception as err:
             _LOGGER.error("Failed to put coffee machine to sleep: %s", err)
             raise
-

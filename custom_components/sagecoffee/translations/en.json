@@ -132,8 +132,12 @@
       "low_water": {
         "name": "Water fault reported",
         "state_attributes": {
-          "reported_at": { "name": "First observed" },
-          "error_codes": { "name": "Error codes" }
+          "reported_at": {
+            "name": "First observed"
+          },
+          "error_codes": {
+            "name": "Error codes"
+          }
         }
       }
     },
@@ -142,9 +146,13 @@
         "name": "Water fault",
         "state_attributes": {
           "event_type": {
-            "state": { "water_fault": "Water fault reported" }
+            "state": {
+              "water_fault": "Water fault reported"
+            }
           },
-          "error_codes": { "name": "Error codes" }
+          "error_codes": {
+            "name": "Error codes"
+          }
         }
       }
     },
@@ -175,6 +183,14 @@
       "appliance_name": {
         "name": "Appliance Name"
       }
+    }
+  },
+  "exceptions": {
+    "wake_disabled": {
+      "message": "Remote power-on is disabled on the machine. No wake request was sent."
+    },
+    "report_unavailable": {
+      "message": "Could not verify the machine’s current status. No command was sent."
     }
   }
 }
