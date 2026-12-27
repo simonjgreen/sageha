@@ -165,6 +165,8 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cancel_grace = None
         if self.cloud_connected or self._stopping:
             return
+        for serial in self.warmups:
+            self.activities.clear(serial)
         self._stale.update(a.serial_number for a in self.appliances)
         self.async_update_listeners()
 
