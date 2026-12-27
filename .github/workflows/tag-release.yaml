@@ -9,6 +9,8 @@ on:
 permissions:
   contents: write
 
+concurrency: sagecoffee-release-draft
+
 jobs:
   draft:
     runs-on: ubuntu-latest
@@ -17,33 +19,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read version from manifest
-        id: version
-        run: |
-          VERSION=$(jq -r .version custom_components/sagecoffee/manifest.json)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build release archive from the tested commit
+        run: git archive --format=zip --output=sagecoffee.zip HEAD:custom_components/sagecoffee
 
-      - name: Build release archive
-        run: |
-          cd custom_components/sagecoffee
-          zip -r "$GITHUB_WORKSPACE/sagecoffee.zip" . -x '*__pycache__*'
-
-      - name: Create or update draft release
+      - name: Prepare draft and verify archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v${{ steps.version.outputs.version }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists, replacing archive"
-            gh release upload "$TAG" sagecoffee.zip --clobber
-            exit 0
-          fi
-          case "$TAG" in
-            *rc*|*beta*|*alpha*) PRERELEASE=--prerelease ;;
-            *) PRERELEASE= ;;
-          esac
-          gh release create "$TAG" sagecoffee.zip \
-            --draft $PRERELEASE \
-            --target "$GITHUB_SHA" \
-            --title "$TAG" \
-            --generate-notes
+        run: python3 scripts/draft.py
