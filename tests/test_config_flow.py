@@ -335,3 +335,28 @@ async def test_reauth_token_failure_shows_error(
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_auth"}
     assert existing_entry.data[CONF_REFRESH_TOKEN] == "expired-token"
+
+
+async def test_activity_options(hass, config_entry, mock_client):
+    from unittest.mock import AsyncMock
+
+    hass.services.async_register("notify", "mobile_app_phone", AsyncMock())
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        user_input={"live_activity": True, "phones": [], "ready_minutes": 2},
+    )
+    assert result["errors"] == {"phones": "no_targets"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        user_input={
+            "live_activity": True,
+            "phones": ["mobile_app_phone"],
+            "ready_minutes": 2,
+        },
+    )
+    await hass.async_block_till_done()
+    assert config_entry.options["phones"] == ["mobile_app_phone"]
+    assert await hass.config_entries.async_unload(config_entry.entry_id)

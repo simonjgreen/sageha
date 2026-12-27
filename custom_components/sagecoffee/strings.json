@@ -190,6 +190,12 @@
       },
       "errors_count": {
         "name": "Errors Count"
+      },
+      "warm_up_progress": {
+        "name": "Warm-up progress"
+      },
+      "last_warm_up": {
+        "name": "Last warm-up"
       }
     },
     "switch": {
@@ -209,6 +215,22 @@
     },
     "report_unavailable": {
       "message": "Could not verify the machine’s current status. No command was sent."
+    }
+  },
+  "options": {
+    "error": {
+      "no_targets": "Select at least one Companion app device."
+    },
+    "step": {
+      "init": {
+        "title": "Warm-up on your phone",
+        "description": "Show progress and readiness on the Lock Screen of selected Companion app devices. This applies to all Oracle Dual Boilers on this account. Set the duration to zero to dismiss as soon as the machine is ready.",
+        "data": {
+          "live_activity": "Show Live Activities or Live Updates",
+          "phones": "Companion app devices",
+          "ready_minutes": "Keep Ready visible (minutes)"
+        }
+      }
     }
   }
 }

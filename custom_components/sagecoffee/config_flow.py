@@ -9,10 +9,19 @@ from typing import Any
 from sagecoffee.auth import DEFAULT_CLIENT_ID, AuthClient
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigEntry,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    BooleanSelector,
     SelectSelector,
     SelectSelectorConfig,
     TextSelector,
@@ -70,6 +79,11 @@ class SageCoffeeConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Sage Coffee."""
 
     VERSION = 2
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> SageCoffeeOptionsFlow:
+        return SageCoffeeOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -291,4 +305,49 @@ class SageCoffeeConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "bootstrap_command": "sagectl bootstrap --username your.email@example.com"
             },
+        )
+
+
+class SageCoffeeOptionsFlow(OptionsFlowWithReload):
+    """Choose the Companion app recipients explicitly."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors = {}
+        if user_input is not None:
+            if user_input["live_activity"] and not user_input.get("phones"):
+                errors["phones"] = "no_targets"
+            else:
+                return self.async_create_entry(data=user_input)
+        current = {**self.config_entry.options, **(user_input or {})}
+        selected = current.get("phones", [])
+        targets = sorted(
+            set(selected)
+            | {
+                name
+                for name in self.hass.services.async_services_for_domain("notify")
+                if name.startswith("mobile_app_")
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "live_activity", default=current.get("live_activity", False)
+                    ): BooleanSelector(),
+                    vol.Optional("phones", default=selected): SelectSelector(
+                        SelectSelectorConfig(options=targets, multiple=True)
+                    ),
+                    vol.Required(
+                        "ready_minutes", default=current.get("ready_minutes", 2)
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=0, max=15, step=1, unit_of_measurement="min"
+                        )
+                    ),
+                }
+            ),
         )

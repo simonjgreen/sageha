@@ -10,6 +10,7 @@ from typing import Any
 import zoneinfo
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -71,11 +72,15 @@ def _parse_cron_next(
     candidate = after.replace(second=0, microsecond=0)
     for _ in range(8):
         if candidate.weekday() in allowed:
-            scheduled = candidate.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            scheduled = candidate.replace(
+                hour=hour, minute=minute, second=0, microsecond=0
+            )
             if scheduled > after:
                 return scheduled
         next_date = (candidate + timedelta(days=1)).date()
-        candidate = datetime(next_date.year, next_date.month, next_date.day, 0, 0, 0, tzinfo=tz)
+        candidate = datetime(
+            next_date.year, next_date.month, next_date.day, 0, 0, 0, tzinfo=tz
+        )
 
     return None
 
@@ -373,6 +378,13 @@ async def async_setup_entry(
 
     for appliance in coordinator.appliances:
         entities.append(SageCoffeeLastReport(coordinator, appliance))
+        if appliance.serial_number in coordinator.warmups:
+            entities.extend(
+                [
+                    WarmUpProgress(coordinator, appliance),
+                    LastWarmUp(coordinator, appliance),
+                ]
+            )
         for description in SENSOR_DESCRIPTIONS:
             entities.append(SageCoffeeSensor(coordinator, appliance, description))
 
@@ -419,3 +431,49 @@ class SageCoffeeLastReport(SageCoffeeEntity, SensorEntity):
     @property
     def native_value(self) -> datetime | None:
         return self.coordinator.last_report.get(self._serial)
+
+
+class WarmUpProgress(SageCoffeeEntity, SensorEntity):
+    """Brew boiler progress during a reported warm-up."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "warm_up_progress"
+    _attr_native_unit_of_measurement = "%"
+    _attr_icon = "mdi:thermometer-lines"
+
+    def __init__(self, coordinator, appliance):
+        super().__init__(coordinator, appliance)
+        self._attr_unique_id = f"{self._serial}_warm_up_progress"
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.warmups[self._serial].progress
+
+
+class LastWarmUp(SageCoffeeEntity, RestoreSensor):
+    """Last uninterrupted heating cycle in seconds."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "last_warm_up"
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_device_class = SensorDeviceClass.DURATION
+    _requires_live_report = False
+
+    def __init__(self, coordinator, appliance):
+        super().__init__(coordinator, appliance)
+        self._attr_unique_id = f"{self._serial}_last_warm_up"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_sensor_data()
+        tracker = self.coordinator.warmups[self._serial]
+        if (
+            tracker.last_duration is None
+            and previous
+            and isinstance(previous.native_value, (int, float))
+        ):
+            tracker.last_duration = int(previous.native_value)
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.warmups[self._serial].last_duration

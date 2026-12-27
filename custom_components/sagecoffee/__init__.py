@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -29,6 +30,7 @@ from sagecoffee import Appliance, SageCoffeeClient, StreamAuthenticationError
 from sagecoffee.auth import DEFAULT_CLIENT_ID
 
 from .const import (
+    BOILER_BREW,
     CONF_BRAND,
     CONF_MACHINE_TYPE_LEGACY,
     CONF_REFRESH_TOKEN,
@@ -37,6 +39,8 @@ from .const import (
     PLATFORMS,
 )
 from .water_fault import decode_errors
+from .warmup import WarmUp
+from .live_activity import Activities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,6 +110,12 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._stale: set[str] = set()
         self._cancel_grace: Callable[[], None] | None = None
         self._stopping = False
+        self.warmups = {
+            a.serial_number: WarmUp()
+            for a in appliances
+            if a.model in ("BES995", "SES995")
+        }
+        self.activities = Activities(hass, config_entry.entry_id, config_entry.options)
 
     @callback
     def connection_changed(self, connected: bool) -> None:
@@ -117,6 +127,8 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # An expired outage still needs a new report from each machine.
             self._cancel_disconnect_timer()
         else:
+            for tracker in self.warmups.values():
+                tracker.disconnect()
             self._cancel_grace = async_call_later(
                 self.hass, DISCONNECT_GRACE_SECONDS, self._disconnect_expired
             )
@@ -194,9 +206,9 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
             "last_paired": pairing.get("last_paired"),
             "wake_schedule_raw": raw_schedule,
-            "wake_schedule": [
-                s for s in raw_schedule if isinstance(s, dict)
-            ] if isinstance(raw_schedule, list) else [],
+            "wake_schedule": [s for s in raw_schedule if isinstance(s, dict)]
+            if isinstance(raw_schedule, list)
+            else [],
             "firmware": reported.get("firmware", {}),
             "errors": reported.get("errors"),
             "error_codes": error_codes,
@@ -248,7 +260,26 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     _LOGGER.warning("Ignoring malformed appliance report")
                     continue
                 # Cached initial state and local command echoes are not reports.
-                self.last_report[state.serial_number] = dt_util.utcnow()
+                serial = state.serial_number
+                if tracker := self.warmups.get(serial):
+                    brew = next(
+                        (
+                            b
+                            for b in self._states[serial]["boiler_temps"]
+                            if str(b["id"]) == str(BOILER_BREW)
+                        ),
+                        {},
+                    )
+                    tracker.update(
+                        state.reported_state,
+                        brew.get("cur_temp"),
+                        brew.get("temp_sp"),
+                        monotonic(),
+                    )
+                    self.activities.update(
+                        serial, state.reported_state, tracker.progress
+                    )
+                self.last_report[serial] = dt_util.utcnow()
                 self._stale.discard(state.serial_number)
                 self.async_set_updated_data(self._states)
         except asyncio.CancelledError:
@@ -277,6 +308,7 @@ class SageCoffeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except asyncio.CancelledError:
                 pass
         self._ws_task = None
+        await self.activities.stop()
         self.last_report.clear()
         self._stale.clear()
         # Clear stored states and appliances to prevent memory leaks
@@ -327,7 +359,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         client = client_for(serial)
         try:
             await client.set_wake_schedule(
-                cron=_schedule_cron(call), enabled=call.data[ATTR_ENABLED], serial=serial
+                cron=_schedule_cron(call),
+                enabled=call.data[ATTR_ENABLED],
+                serial=serial,
             )
         except Exception as err:
             raise HomeAssistantError(f"Failed to set wake schedule: {err}") from err
@@ -337,7 +371,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         serial = call.data[ATTR_SERIAL]
         client = client_for(serial)
         if ATTR_DAYS in call.data and ATTR_HOURS not in call.data:
-            raise ServiceValidationError("Provide hours and minutes when specifying days")
+            raise ServiceValidationError(
+                "Provide hours and minutes when specifying days"
+            )
         cron = _schedule_cron(call) if ATTR_HOURS in call.data else None
         try:
             await client.disable_wake_schedule(serial=serial, cron=cron)
